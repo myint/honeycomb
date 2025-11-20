@@ -17,10 +17,10 @@ const LOCAL_STORAGE_KEY = 'honeycomb-settings';
 registerCommonLoaders();
 
 const ViewerClass = ViewCubeViewerMixin(FocusCamViewerMixin(TightShadowViewerMixin(Honeycomb.Viewer)));
-let currViewer = null;
+let currViewer: InstanceType<typeof ViewerClass> | null = null;
 
 // Init app
-const appContainer = document.getElementById('AppContainer');
+const appContainer = document.getElementById('AppContainer')!;
 document.title = 'Honeycomb';
 
 const appPath = ipcRenderer.sendSync('getAppPath', '');
@@ -112,14 +112,12 @@ function loadFilePaths(filePaths) {
                 const resRegex = /res-(\d+\.*\d*)/;
 
                 const filePath = filePaths[i];
-                let zScale = zScaleRegex.test(filePath) ? zScaleRegex.exec(filePath)[1] : 1;
-                zScale = parseFloat(zScale);
+                let zScale = zScaleRegex.test(filePath) ? parseFloat(zScaleRegex.exec(filePath)![1]) : 1;
 
-                let zOffset = zOffsetRegex.test(filePath) ? zOffsetRegex.exec(filePath)[1] : 0;
-                zOffset = parseFloat(zOffset);
+                let zOffset = zOffsetRegex.test(filePath) ? parseFloat(zOffsetRegex.exec(filePath)![1]) : 0;
 
                 // res is in cm, convert to be in m
-                let res = resRegex.test(filePath) ? resRegex.exec(filePath)[1] : 5;
+                let res = resRegex.test(filePath) ? parseFloat(resRegex.exec(filePath)![1]) : 5;
                 res *= 0.01;
 
                 json.terrain.push({

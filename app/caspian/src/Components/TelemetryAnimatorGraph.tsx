@@ -3,7 +3,7 @@ import { Scheduler } from '@gov.nasa.jpl.honeycomb/scheduling-utilities';
 import { UPlotComponent } from './Uplot';
 import { secondsToDisplayTime } from './utils/timeUtils';
 
-const runArray = [];
+const runArray: Array<any> = [];
 function runTasks() {
     const component = runArray.shift();
     if (runArray.length) {
@@ -14,14 +14,27 @@ function runTasks() {
     }
 }
 
+interface SeriesOption {
+    label: string;
+    scale?: string;
+    stroke?: string;
+    width?: number;
+    points?: {
+        show?: boolean;
+        fill?: string;
+        size?: number;
+    };
+    [key: string]: unknown;
+}
+
 export class TelemetryAnimatorGraph extends Component<any, any> {
     wasStale: boolean;
     wasLoading: boolean;
-    graphData: any[];
+    graphData: Array<Array<number | null>>;
     range: [number, number];
-    series: any[];
+    series: Array<SeriesOption>;
     previousKey: string | null;
-    plotOptions: any;
+    plotOptions: Record<string, unknown>;
     scheduled = false;
 
     constructor(args) {
@@ -30,7 +43,7 @@ export class TelemetryAnimatorGraph extends Component<any, any> {
         this.wasLoading = false;
         this.graphData = [[]];
         this.range = [0, 0];
-        this.series = [{}];
+        this.series = [{label: 'x'}];
         this.previousKey = null;
         this.plotOptions = {
             cursor: {
@@ -189,6 +202,7 @@ export class TelemetryAnimatorGraph extends Component<any, any> {
             graphData.push([]);
 
             series.push({
+                label: '',
                 scale: 'linear',
                 stroke: '#000',
                 width: 1 / window.devicePixelRatio,
@@ -307,7 +321,9 @@ export class TelemetryAnimatorGraph extends Component<any, any> {
             if (i !== 0) {
                 const color = colors[(i - 1) % colors.length];
                 s.stroke = color;
-                s.points.fill = color;
+                if (s.points) {
+                    s.points.fill = color;
+                }
             }
         });
 

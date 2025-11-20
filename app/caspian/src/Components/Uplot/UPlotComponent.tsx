@@ -2,16 +2,21 @@ import React, { Component } from 'react';
 import uPlot from 'uplot';
 import { embedUPlotStyles } from './embedUPlotStyles';
 
+interface UPlotExt extends uPlot {
+    __contentRect?: DOMRectReadOnly;
+}
+
 export class UPlotComponent extends Component<any, any> {
-    uPlot: any;
-    container: any;
-    resizer?: ResizeObserver;
+    uPlot: UPlotExt | null;
+    container: HTMLDivElement | null;
+    resizer: ResizeObserver | null;
 
     constructor(props) {
         super(props);
 
         this.uPlot = null;
         this.container = null;
+        this.resizer = null;
         embedUPlotStyles();
     }
 
@@ -101,14 +106,18 @@ export class UPlotComponent extends Component<any, any> {
         const resizer = new ResizeObserver(entry => {
             const contentRect = entry[0].contentRect;
 
-            this.uPlot.setSize({
-                width: contentRect.width,
-                height: contentRect.height,
-            });
+            if (this.uPlot) {
+                this.uPlot.setSize({
+                    width: contentRect.width,
+                    height: contentRect.height,
+                });
 
-            this.uPlot.__contentRect = entry[0].contentRect;
+                this.uPlot.__contentRect = entry[0].contentRect;
+            }
         });
-        resizer.observe(container);
+        if (this.container) {
+            resizer.observe(this.container);
+        }
         this.resizer = resizer;
     }
 
@@ -118,7 +127,9 @@ export class UPlotComponent extends Component<any, any> {
             this.resizer = null;
         }
 
-        this.uPlot.destroy();
-        this.uPlot = null;
+        if (this.uPlot) {
+            this.uPlot.destroy();
+            this.uPlot = null;
+        }
     }
 }

@@ -3,6 +3,11 @@ import { tempVec3, tempScale, tempQuat, tempMat4 } from './utils';
 import { costIndexToColor } from './constants';
 
 export class EnavCostmap extends DataTexture {
+    locked: boolean;
+    _lastInfo: {file?: string} | null;
+    mapFrame: Group;
+    driver: any;
+
     constructor() {
         super();
 
@@ -95,7 +100,7 @@ export class EnavCostmap extends DataTexture {
             const mat = heightmap.heightmap.mesh.material;
             const extendedMat = heightmap.extendedHeightmap.mesh.material;
             const mapFrame = this.mapFrame;
-            mapFrame.updateWorldMatrix(true);
+            mapFrame.updateWorldMatrix(true, false);
             tempMat4.premultiply(mapFrame.matrixWorld);
             mat.textureStampFrameInverse_costmap.copy(tempMat4).invert();
             extendedMat.textureStampFrameInverse_costmap.copy(mat.textureStampFrameInverse_costmap);

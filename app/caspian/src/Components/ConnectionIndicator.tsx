@@ -2,13 +2,25 @@ import React, { Component } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import * as styles from './styles/LiveConnection.css';
 
-export class ConnectionIndicator extends Component {
-    constructor(...args) {
-        super(...args);
+interface ConnectionIndicatorProps {
+    connected?: boolean;
+    connectionChangeTime?: number | null;
+    hostName?: string;
+}
+
+interface ConnectionIndicatorState {
+    displayTime: string;
+}
+
+export class ConnectionIndicator extends Component<ConnectionIndicatorProps, ConnectionIndicatorState> {
+    _rafHandle: number;
+
+    constructor(props: ConnectionIndicatorProps) {
+        super(props);
         this.state = {
             displayTime: '',
         };
-        this._rafHandle = - 1;
+        this._rafHandle = -1;
     }
 
     componentDidMount() {

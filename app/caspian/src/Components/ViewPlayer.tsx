@@ -60,8 +60,8 @@ export class ViewPlayer extends Component<any, any> {
 
     // TODO: Remove this if possible
     onDocClick = e => {
-        if (document.activeElement.toString() == '[object HTMLButtonElement]') {
-            document.activeElement.blur();
+        if (document.activeElement && document.activeElement.toString() == '[object HTMLButtonElement]') {
+            (document.activeElement as HTMLElement).blur();
         }
     };
 
@@ -72,9 +72,9 @@ export class ViewPlayer extends Component<any, any> {
     isFullscreen = () => {
         return !!(
             document.fullscreenElement ||
-            document.mozFullScreen ||
-            document.webkitIsFullScreen ||
-            document.msIsFullscreen
+            (document as any).mozFullScreen ||
+            (document as any).webkitIsFullScreen ||
+            (document as any).msIsFullscreen
         );
     };
 
@@ -95,12 +95,12 @@ export class ViewPlayer extends Component<any, any> {
     exitFullscreen = () => {
         if (document.exitFullscreen) {
             document.exitFullscreen();
-        } else if (document.mozCancelFullScreen) {
-            document.mozCancelFullScreen();
-        } else if (document.webkitCancelFullScreen) {
-            document.webkitCancelFullScreen();
-        } else if (document.msExitFullscreen) {
-            document.msExitFullscreen();
+        } else if ((document as any).mozCancelFullScreen) {
+            (document as any).mozCancelFullScreen();
+        } else if ((document as any).webkitCancelFullScreen) {
+            (document as any).webkitCancelFullScreen();
+        } else if ((document as any).msExitFullscreen) {
+            (document as any).msExitFullscreen();
         }
     };
     
@@ -213,8 +213,8 @@ export class ViewPlayer extends Component<any, any> {
         const frames = {};
         for (const an in animator.animators) frames[an] = animator.animators[an].frames;
 
-        let relCurrTime = '--';
-        let relDuration = '--';
+        let relCurrTime: string | JSX.Element = '--';
+        let relDuration: string | JSX.Element = '--';
         if (animator.ready) {
             const animTime = Math.max(
                 Math.min(animator.time, animator.endTime),
@@ -231,12 +231,12 @@ export class ViewPlayer extends Component<any, any> {
             (animator.generatedKeyframesUpTo - animator.startTime) /
             (animator.endTime - animator.startTime);
 
-        let drawer = null;
+        let drawer: JSX.Element | null = null;
         if (drawerComponent) {
             drawer =<PaperWithStyles square>{drawerComponent}</PaperWithStyles>;
         }
 
-        let connectedIndicator = null;
+        let connectedIndicator: JSX.Element | null = null;
         if (animator.liveData) {
             let connectedCount = 0;
             let connected = false;

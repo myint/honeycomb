@@ -1,5 +1,6 @@
 import { Driver } from '@gov.nasa.jpl.honeycomb/core';
 import { MathUtils } from 'three';
+import type { URDFRobot } from 'urdf-loader';
 
 function pad(str, size) {
     if (str.length < size) {
@@ -15,7 +16,12 @@ function cleanNumbers(v) {
 }
 
 function quat2rpyt(q) {
-    const rpy = {};
+    const rpy: { roll: number; pitch: number; yaw: number; tilt: number } = {
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        tilt: 0
+    };
     rpy.roll = Math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y));
     rpy.pitch = Math.asin(2 * (q.w * q.y - q.z * q.x));
     rpy.yaw = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
@@ -24,8 +30,11 @@ function quat2rpyt(q) {
 }
 
 export class RobotKinematicsDriver extends Driver<any> {
+    container: HTMLDivElement;
+
     initialize() {
         const { viewer } = this;
+        if (!viewer) return;
 
         const container = document.createElement('div');
         container.style.position = 'absolute';
@@ -48,8 +57,9 @@ export class RobotKinematicsDriver extends Driver<any> {
 
     update(state, diff) {
         const { options, viewer, container } = this;
+        if (!viewer) return;
 
-        const robot = viewer.getRobot(options.robot);
+        const robot = viewer.getRobot(options.robot) as URDFRobot | undefined;
         if (robot) {
             const { joints } = options;
             let rpyt = quat2rpyt(robot.quaternion);
@@ -65,7 +75,7 @@ export class RobotKinematicsDriver extends Driver<any> {
 
             for (const key of joints) {
                 const joint = robot.joints[key];
-                if (joint) {
+                if (joint && typeof joint.angle === 'number') {
                     str += `${pad(key, 20)}: ${cleanNumbers(joint.angle * MathUtils.RAD2DEG)} deg\n`;
                 } else {
                     str += '\n';

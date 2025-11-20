@@ -5,6 +5,73 @@ import mergeWith from 'lodash.mergewith';
 import { DefaultLoadingManager, Color, Group, MathUtils } from 'three';
 import { SubLoadingManager } from '@gov.nasa.jpl.honeycomb/core/src/SubLoadingManager';
 
+interface ConfigTelemetry {
+    type: string;
+    path?: string;
+    paths?: string[];
+    options?: Record<string, unknown>;
+    id: string;
+}
+
+interface ConfigTerrain {
+    type: string;
+    path?: string;
+    paths?: string[];
+    options: {
+        position?: [number, number, number];
+        rotation?: [number, number, number];
+        quaternion?: [number, number, number, number];
+        [key: string]: unknown;
+    };
+    id: string;
+}
+
+interface ConfigRobot {
+    type: string;
+    path: string;
+    options?: Record<string, unknown>;
+    id: string;
+}
+
+interface ConfigDriver {
+    type: string;
+    options?: {
+        topics?: Array<{
+            name?: string;
+            type?: string;
+            [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+    };
+    id?: string;
+}
+
+interface ConfigOptions {
+    playbackSpeed?: number;
+    gridVisibility?: boolean;
+    up?: string;
+    lightDirection?: [number, number, number];
+    viewCube?: boolean;
+    renderer?: Record<string, unknown>;
+    settings?: Record<string, unknown>;
+}
+
+interface Config {
+    root?: string | null;
+    basePath: string;
+    title?: string;
+    robots?: ConfigRobot[];
+    terrain?: ConfigTerrain[];
+    telemetry?: ConfigTelemetry[];
+    drivers?: ConfigDriver[];
+    timeInfo?: {
+        telemetry?: string;
+        timeFormats?: Record<string, unknown>;
+    };
+    options?: ConfigOptions;
+    [CONFIG_LINEAGE]?: Config[];
+}
+
 
 function resolvePath(basePath, p) {
     const rootRegex = /^[/\\]/;
@@ -27,7 +94,9 @@ function resolvePath(basePath, p) {
     // edge case specific for OCS
     if (isBaseProtocol && isRoot && isOCSURL) {
         const baseOCSProtocolPath = /^[a-zA-Z]+:[/\\]{2}[a-zA-Z.0-9]+\/[a-zA-z\-0-9]+/;
-        const baseOCSPath = baseOCSProtocolPath.exec(basePath)[0];
+        const match = baseOCSProtocolPath.exec(basePath);
+        if (!match) throw new Error(`Invalid OCS path: ${basePath}`);
+        const baseOCSPath = match[0];
         const res = baseOCSPath + p;
         return res.replace(/\\/g, '/');
     }
@@ -67,7 +136,7 @@ function resolvePath(basePath, p) {
         prefix += splits.shift() + '/';
     }
 
-    const finalPath = [];
+    const finalPath: string[] = [];
     for (let i = 0; i < splits.length; i++) {
         const token = splits[i];
         if (token === '..') {
@@ -100,12 +169,34 @@ function mergeConfig(...objects) {
     return target;
 }
 
-function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingManager) {
-    const lineage = config[CONFIG_LINEAGE] || [config];
+function applyConfigToViewer(config: Config, viewer: {
+    addAnimator: (animator: unknown) => void;
+    addDriver: (driver: unknown, id?: string) => void;
+    scene: { add: (obj: unknown) => void };
+    playbackSpeed?: number;
+    gridVisibility?: boolean;
+    world?: { setUpDirection: (up: string) => void };
+    lightDirection?: { set: (x: number, y: number, z: number) => void };
+    renderer?: { setClearColor: (hex: number) => void };
+    getCamera?: () => unknown;
+    animator?: {
+        seekable?: boolean;
+        setTime?: (time: number) => void;
+        startTime?: number;
+        addAnimator?: (animator: unknown, id?: string) => void;
+    };
+    addTerrain?: (name: string, obj: unknown) => void;
+    addObject?: (name: string, obj: unknown) => void;
+    pointCloudSettings?: Record<string, unknown>;
+    shadowTargets?: unknown[];
+    objects?: Record<string, unknown>;
+    play?: () => void;
+}, loadingManager = DefaultLoadingManager) {
+    const lineage: Config[] = config[CONFIG_LINEAGE] || [config];
     lineage[0] = clean(lineage[0]);
 
     // create a separate manager so we can override the onProgress callback below
-    const configManager = new SubLoadingManager(loadingManager);
+    const configManager = new SubLoadingManager(loadingManager as any as SubLoadingManager);
     const managers = lineage.map(c => {
         // Set the manager to resolve urls using the base path of the config
         const basePath = c.basePath;
@@ -123,37 +214,40 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
     });
 
     // Load all settings and files from the lineage of configs
-    const promises = [];
+    const promises: Promise<void>[] = [];
     for (let i = 0; i < lineage.length; i++) {
         const config = lineage[i];
         const manager = managers[i];
         const options = config.options;
         if (options?.playbackSpeed) viewer.playbackSpeed = options.playbackSpeed;
         if (options?.gridVisibility) viewer.gridVisibility = options.gridVisibility;
-        if (options?.up) viewer.world.setUpDirection(options.up);
+        if (options?.up) viewer.world?.setUpDirection(options.up);
         if (options?.lightDirection) viewer.lightDirection?.set(...options.lightDirection);
 
-        viewer.renderer.setClearColor(new Color(0x131619).convertSRGBToLinear().getHex());
-        viewer.getCamera().position.set(2, 2, 2);
+        viewer.renderer?.setClearColor(new Color(0x131619).convertSRGBToLinear().getHex());
+        const camera = viewer.getCamera?.();
+        if (camera) {
+            (camera as any).position.set(2, 2, 2);
+        }
 
         // Load telemetry
         config.telemetry?.forEach(t => {
-            const loadingKey = t.path || t.paths.join();
+            const loadingKey = t.path || t.paths?.join() || '';
             manager.itemStart(loadingKey);
 
-            const pr = loadTelemetryAnimator(t.type, t.path || t.paths, t.options, manager)
+            const pr = loadTelemetryAnimator(t.type, t.path || t.paths || [], t.options, manager)
                 .then(res => {
                     manager.itemEnd(loadingKey);
                     if (!res.isTelemetryAnimator) {
                         for (const name in res) {
-                            viewer.animator.addAnimator(res[name], `${t.id}/${name}`);
+                            viewer.animator?.addAnimator?.(res[name], `${t.id}/${name}`);
                         }
                     } else {
-                        viewer.animator.addAnimator(res, t.id);
+                        viewer.animator?.addAnimator?.(res, t.id);
                     }
                 })
                 .catch(e => {
-                    manager.itemError(loadingKey, e);
+                    (manager as any).itemError(loadingKey, e);
                     manager.itemEnd(loadingKey);
                 });
 
@@ -162,7 +256,9 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
 
         // load in all terrain defined in config file
         config.terrain?.forEach(t => {
-            let pr = loadModel(t.type, t.path || t.paths, t.options, manager)
+            const paths = t.path || t.paths;
+            if (!paths) return;
+            let pr = loadModel(t.type, paths as any, t.options, manager)
                 .then(terr => {
                     if (Array.isArray(terr)) {
                         const terrGroup = new Group();
@@ -174,14 +270,14 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
                         c.castShadow = false;
                         c.receiveShadow = true;
                     });
-                    viewer.addTerrain(terr, t.id);
+                    viewer.addTerrain?.(t.id, terr);
 
-                    const { position, rotation, quaternion } = t.options;
-                    if (position && position.length === 3) {
-                        terr.position.set(...position);
+                    const { position, rotation, quaternion } = t.options || {};
+                    if (position && Array.isArray(position) && position.length === 3) {
+                        terr.position.set(position[0], position[1], position[2]);
                     }
 
-                    if (rotation && rotation.length === 3) {
+                    if (rotation && Array.isArray(rotation) && rotation.length === 3) {
                         terr.rotation.set(
                             MathUtils.degToRad(rotation[0]),
                             MathUtils.degToRad(rotation[1]),
@@ -189,8 +285,8 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
                         );
                     }
 
-                    if (quaternion && quaternion.length === 4) {
-                        terr.quaternion.set(...quaternion);
+                    if (quaternion && Array.isArray(quaternion) && quaternion.length === 4) {
+                        terr.quaternion.set(quaternion[0], quaternion[1], quaternion[2], quaternion[3]);
                     }
                 })
                 .catch(e => {
@@ -200,15 +296,17 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
         });
 
         config.robots?.forEach(r => {
-            const pr = loadModel(r.type, r.path, r.options, manager).then(robot => {
-                convertStandardMaterialToPhong(robot);
-                robot.traverse(c => {
-                    if (c.isMesh && !c.material.transparent || !c.isMesh) {
+            const pr = loadModel(r.type, r.path, r.options, manager).then(robotModel => {
+                const robotObj = Array.isArray(robotModel) ? robotModel[0] : robotModel;
+                convertStandardMaterialToPhong(robotObj);
+                robotObj.traverse(c => {
+                    const mesh = c as any;
+                    if (mesh.isMesh && !mesh.material.transparent || !mesh.isMesh) {
                         c.castShadow = true;
                     }
                     c.receiveShadow = true;
                 });
-                viewer.addObject(robot, {}, r.id);
+                viewer.addObject?.(r.id, robotObj);
             });
             promises.push(pr);
         });
@@ -219,10 +317,10 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
     viewer.pointCloudSettings = {};
 
     Promise.all(promises).then(() => {
-        viewer.shadowTargets = Object.values(viewer.objects);
+        viewer.shadowTargets = Object.values(viewer.objects || {});
 
         // load all drivers from the lineage of configs
-        const driverPromises = [];
+        const driverPromises: Promise<unknown>[] = [];
         for (let i = 0; i < lineage.length; i++) {
             const config = lineage[i];
             const manager = managers[i];
@@ -230,7 +328,7 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
             config.drivers?.forEach((d, i) => {
                 const loadingKey = d.type;
                 manager.itemStart(loadingKey);
-                const driverPr = new Promise((res, rej) => {
+                const driverPr = new Promise<void>((res, rej) => {
                     createDriver(d.type, d.options, manager).then(driver => {
                         const id = d.id || `driver-${i}`;
                         try {
@@ -243,28 +341,30 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
                                         const driverTopic = driver.options.topics.find(t => {
                                             return t.name === topic.name;
                                         });
-                                        viewer.pointCloudSettings[topic.name] = driverTopic;
+                                        if (topic.name && driverTopic && viewer.pointCloudSettings) {
+                                            viewer.pointCloudSettings[topic.name] = driverTopic;
 
-                                        driverTopic.options = Object.assign(
-                                            {
-                                                opacity: 0.8,
-                                                pointSize: 0.02,
-                                                colorChannelName: 'none',
-                                                useRainbowColor: true,
-                                                visible: true,
-                                            },
-                                            driverTopic.options
-                                        );
-                                        console.log('Found point cloud topic', topic.name, driver, driverTopic);
+                                            driverTopic.options = Object.assign(
+                                                {
+                                                    opacity: 0.8,
+                                                    pointSize: 0.02,
+                                                    colorChannelName: 'none',
+                                                    useRainbowColor: true,
+                                                    visible: true,
+                                                },
+                                                driverTopic.options
+                                            );
+                                            console.log('Found point cloud topic', topic.name, driver, driverTopic);
+                                        }
                                     }
                                 });
                             }
 
                             manager.itemEnd(loadingKey);
-                            res();
+                            res(undefined);
                         } catch (e) {
-                            manager.itemError(loadingKey, e);
-                            manager.itemEnd(loadingKey, e);
+                            (manager as any).itemError(loadingKey, e);
+                            manager.itemEnd(loadingKey);
                             rej(e);
                         }
                     });
@@ -281,26 +381,27 @@ function applyConfigToViewer(config, viewer, loadingManager = DefaultLoadingMana
     // Once all the terrain, robots, animators, and drivers have loaded then we finish.
     return new Promise(resolve => {
         configManager.onLoad = () => {
-            if (viewer.animator.seekable) {
-                viewer.animator.setTime(viewer.animator.startTime);
+            if (viewer.animator?.seekable) {
+                viewer.animator?.setTime?.(viewer.animator.startTime || 0);
             } else {
-                viewer.play();
+                viewer.play?.();
             }
             resolve(viewer);
         };
     });
 }
 
-function clean(config, basePath = null) {
-    if (basePath === null) {
+function clean(config: Partial<Config>, basePath: string | null = null): Config {
+    let finalBasePath = basePath;
+    if (finalBasePath === null) {
         // if there's no base path then remove the hash of the current origin and remove
         // the next file so we can load relative to the current page.
-        basePath = window.location.href.replace(/#.+/, '').replace(/[\\/][^/\\]*$/, '');
+        finalBasePath = window.location.href.replace(/#.+/, '').replace(/[\\/][^/\\]*$/, '');
     }
 
-    const defaultConfig = {
+    const defaultConfig: Config = {
         root: null,
-        basePath,
+        basePath: finalBasePath,
         title: '',
         robots: [],
         terrain: [],
@@ -321,13 +422,13 @@ function clean(config, basePath = null) {
     };
 
     // iteration does not include symbols so copy CONFIG_LINEAGE over explicitly
-    const cleanedConfig = mergeConfig(defaultConfig, config);
+    const cleanedConfig = mergeConfig(defaultConfig, config) as Config;
     cleanedConfig[CONFIG_LINEAGE] = config[CONFIG_LINEAGE];
 
     return cleanedConfig;
 }
 
-function load(_path, fetchOptions = { credentials: 'same-origin' }, lineage = [], stack = []) {
+function load(_path: string, fetchOptions: RequestInit = { credentials: 'same-origin' as RequestCredentials }, lineage: Config[] = [], stack: string[] = []): Promise<Config> {
     const targetPath = path.normalize(_path);
     if (stack.includes(targetPath)) {
         throw new Error(`Config: Cyclic dependency on "${_path}" found in config.`);
@@ -336,18 +437,18 @@ function load(_path, fetchOptions = { credentials: 'same-origin' }, lineage = []
     }
 
     const basePath = path.dirname(_path);
-    return fetch(_path, fetchOptions)
+    return fetch(_path, fetchOptions as RequestInit)
         .then(res => res.json())
-        .then(config => {
+        .then((config: Partial<Config>) => {
             // If the config references a parent config definition in "root" then
             // load the parent and merge it in
-            const cleanedConfig = clean(config, basePath);
+            const cleanedConfig: Config = clean(config, basePath);
             if (cleanedConfig.root) {
                 const resolvedRootUrl = resolvePath(basePath, cleanedConfig.root);
                 return load(resolvedRootUrl, fetchOptions, lineage, stack).then(parentConfig => {
-                    lineage.push({ ...config, basePath });
+                    lineage.push({ ...config, basePath } as Config);
 
-                    const merged = mergeConfig(parentConfig, config);
+                    const merged = mergeConfig(parentConfig, config) as Config;
                     merged[CONFIG_LINEAGE] = [...lineage];
                     return merged;
                 });

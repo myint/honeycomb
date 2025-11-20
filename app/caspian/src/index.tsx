@@ -13,7 +13,7 @@ import { registerCaspianLoaders } from './loaders';
 registerCommonLoaders();
 registerCaspianLoaders();
 
-const appContainer = document.getElementById('AppContainer');
+const appContainer = document.getElementById('AppContainer')!;
 let root = createRoot(appContainer);
 document.title = 'Honeycomb';
 
@@ -46,7 +46,7 @@ function buildAndLoadConfigFromSelectFiles(selectedFiles, deferLoad = false) {
     };
     defaultConfig.robots.push(m2020Robot);
     let sol = 0;
-    const selectedTilesets = [];
+    const selectedTilesets: Array<Record<string, unknown>> = [];
     for (let i = 0, l = selectedFiles.length; i < l; i++) {
         const selectedFile = selectedFiles[i];
         const filename = selectedFile.name;
@@ -115,7 +115,7 @@ function reloadPage() {
             loadConfig(config, true);
         });
     } else if (selectedFilesParams && selectedFilesParams.length > 0) {
-        loadConfigFromSearchParams(selectedFilesParams);
+        // loadConfigFromSearchParams(selectedFilesParams); // TODO: function not implemented
     } else if ((window as any).HONEYCOMB_APP_CONFIG_PATH) {
         Config.load((window as any).HONEYCOMB_APP_CONFIG_PATH).then(config => {
             loadConfig(config, true);

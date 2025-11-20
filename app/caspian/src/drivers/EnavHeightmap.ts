@@ -1,8 +1,9 @@
-import { Group, DoubleSide, Vector2, Matrix4, DataTexture, RGBAFormat, UnsignedByteType, ShaderLib } from 'three';
+import { Group, DoubleSide, Vector2, Vector3, Matrix4, DataTexture, RGBAFormat, UnsignedByteType, ShaderLib } from 'three';
 import { SampledTerrain } from '@gov.nasa.jpl.honeycomb/terrain-rendering';
 import { Sampler2D } from '@gov.nasa.jpl.honeycomb/sampler-2d';
 import { Mixins } from '@gov.nasa.jpl.honeycomb/mixin-shaders';
 import { mipFlood, tempVec3, tempScale, tempQuat, tempMat4 } from './utils';
+import type { EnavArksmlDriver } from './EnavArksmlDriver';
 
 const { TextureStampMixin, GridStampMixin } = Mixins;
 
@@ -23,24 +24,58 @@ const ENAV_HEIGHTMAP_BASE_SHADER =
 const ENAV_UNKNOWN = 1000000000;
 const CLIP_PLANE_Z_VALUE = 20000;
 
+interface EnavAnnotation {
+    file: string;
+    source: string;
+    mapFrame?: {
+        x: number;
+        y: number;
+        yaw: number;
+    };
+    cellZ?: Float32Array;
+    cellGlobalPosError?: Float32Array;
+    cellIsDilated?: Uint8Array;
+    enavDpGrid: {
+        position: { x: number; y: number; z: number };
+        radius: number;
+        numCells: number;
+        resolution: number;
+    };
+}
+
 export class EnavHeightmap extends Group {
+    heightmap: SampledTerrain;
+    extendedHeightmap: SampledTerrain;
+    _cellGlobalPosErrorTex: DataTexture;
+    _isDilatedTex: DataTexture;
+    mapFrame: Group;
+    _lastInfo: EnavAnnotation | null;
+    locked: boolean = false;
+    driver: EnavArksmlDriver | null;
+    heightmapTex: DataTexture | null;
+    sourceFile: string;
+    dpFile: string;
+    mapFrameMat4: Matrix4;
+    simRobotMat4: Matrix4;
+    gtRobotMat4: Matrix4;
+
     set costmapTex(val) {
         const heightmap = this.heightmap;
-        const heightmapMat = heightmap.mesh.material;
+        const heightmapMat = heightmap.mesh.material as any;
         heightmapMat.textureStampMap_costmap = val;
 
         const extendedHeightmap = this.extendedHeightmap;
-        const extendedMat = extendedHeightmap.mesh.material;
+        const extendedMat = extendedHeightmap.mesh.material as any;
         extendedMat.textureStampMap_costmap = val;
     }
 
     set cellGlobalPosErrorTex(val) {
         const heightmap = this.heightmap;
-        const heightmapMat = heightmap.mesh.material;
+        const heightmapMat = heightmap.mesh.material as any;
         heightmapMat.textureStampMap_cell_global_pos_err = val;
 
         const extendedHeightmap = this.extendedHeightmap;
-        const extendedMat = extendedHeightmap.mesh.material;
+        const extendedMat = extendedHeightmap.mesh.material as any;
         extendedMat.textureStampMap_cell_global_pos_err = val;
 
         this._cellGlobalPosErrorTex = val;
@@ -52,11 +87,11 @@ export class EnavHeightmap extends Group {
 
     set isDilatedTex(val) {
         const heightmap = this.heightmap;
-        const heightmapMat = heightmap.mesh.material;
+        const heightmapMat = heightmap.mesh.material as any;
         heightmapMat.textureStampMap_is_dilated = val;
 
         const extendedHeightmap = this.extendedHeightmap;
-        const extendedMat = extendedHeightmap.mesh.material;
+        const extendedMat = extendedHeightmap.mesh.material as any;
         extendedMat.textureStampMap_is_dilated = val;
 
         this._isDilatedTex = val;
@@ -103,10 +138,10 @@ export class EnavHeightmap extends Group {
         heightmap.sampleInWorldFrame = false;
         heightmap.traverse(c => {
             c.receiveShadow = true;
-            if (c.isMesh) c.renderOrder = -10;
+            if ((c as any).isMesh) c.renderOrder = -10;
         });
 
-        const material = heightmap.mesh.material;
+        const material: any = heightmap.mesh.material;
         material.side = DoubleSide;
         material.topoLineColor = 0x333333;
         material.maxSteepness = 0.75;
@@ -138,10 +173,10 @@ export class EnavHeightmap extends Group {
         extendedHeightmap.sampleInWorldFrame = false;
         extendedHeightmap.traverse(c => {
             c.receiveShadow = true;
-            if (c.isMesh) c.renderOrder = -10;
+            if ((c as any).isMesh) c.renderOrder = -10;
         });
 
-        const material = extendedHeightmap.mesh.material;
+        const material: any = extendedHeightmap.mesh.material;
         material.side = DoubleSide;
         material.flatShading = true;
         material.transparent = true;
@@ -161,11 +196,12 @@ export class EnavHeightmap extends Group {
         this.mapFrame.add(extendedHeightmap);
     }
 
-    update(annotation) {
+    update(annotation: EnavAnnotation): void {
         const heightmap = this.heightmap;
         const extendedHeightmap = this.extendedHeightmap;
         const heightmapTex = this.heightmapTex;
         const driver = this.driver;
+        if (!driver || !heightmapTex) return;
         this.heightmap.visible = true;
         if (this.locked) return;
 
@@ -209,7 +245,7 @@ export class EnavHeightmap extends Group {
                 sampler.interpolate = false;
                 heightmap.sampler = sampler;
             } else {
-                heightmap.sampler.data = annotation.cellZ;
+                (heightmap.sampler as Sampler2D).data = annotation.cellZ;
             }
             heightmap.samples.set(numCells, numCells);
             heightmap.visible = true;
@@ -243,64 +279,68 @@ export class EnavHeightmap extends Group {
                 0
             );
 
-            let cellMin = Number.POSITIVE_INFINITY;
-            let cellMax = Number.NEGATIVE_INFINITY;
-            const convertedCellGlobalPosError =
-                new Uint8Array(annotation.cellGlobalPosError.length * 4);
+            if (annotation.cellGlobalPosError) {
+                let cellMin = Number.POSITIVE_INFINITY;
+                let cellMax = Number.NEGATIVE_INFINITY;
+                const convertedCellGlobalPosError =
+                    new Uint8Array(annotation.cellGlobalPosError.length * 4);
 
-            for(let i = 0, l = annotation.cellGlobalPosError.length; i < l; i++) {
-                if (annotation.cellGlobalPosError[i] !== ENAV_UNKNOWN) {
-                    cellMin = Math.min(annotation.cellGlobalPosError[i], cellMin);
-                    cellMax = Math.max(annotation.cellGlobalPosError[i], cellMax);
+                for(let i = 0, l = annotation.cellGlobalPosError.length; i < l; i++) {
+                    if (annotation.cellGlobalPosError[i] !== ENAV_UNKNOWN) {
+                        cellMin = Math.min(annotation.cellGlobalPosError[i], cellMin);
+                        cellMax = Math.max(annotation.cellGlobalPosError[i], cellMax);
+                    }
                 }
-            }
-            for(let i = 0, l = annotation.cellGlobalPosError.length; i < l; i++) {
-                const x = Math.floor(i / numCells);
-                const y = i % numCells;
-                const index = y * numCells + x;
+                for(let i = 0, l = annotation.cellGlobalPosError.length; i < l; i++) {
+                    const x = Math.floor(i / numCells);
+                    const y = i % numCells;
+                    const index = y * numCells + x;
 
-                if (annotation.cellGlobalPosError[i] === ENAV_UNKNOWN) {
-                    convertedCellGlobalPosError[4 * index + 0] = 0;
-                    convertedCellGlobalPosError[4 * index + 1] = 0;
-                    convertedCellGlobalPosError[4 * index + 2] = 0;
-                    convertedCellGlobalPosError[4 * index + 3] = 0;
-                } else {
-                    const val =
-                        ((annotation.cellGlobalPosError[i] - cellMin) / (cellMax - cellMin));
-                    convertedCellGlobalPosError[4 * index + 0] = 19;
-                    convertedCellGlobalPosError[4 * index + 1] = 22;
-                    convertedCellGlobalPosError[4 * index + 2] = 25;
-                    convertedCellGlobalPosError[4 * index + 3] = Math.floor(255 * (1 - val));
+                    if (annotation.cellGlobalPosError[i] === ENAV_UNKNOWN) {
+                        convertedCellGlobalPosError[4 * index + 0] = 0;
+                        convertedCellGlobalPosError[4 * index + 1] = 0;
+                        convertedCellGlobalPosError[4 * index + 2] = 0;
+                        convertedCellGlobalPosError[4 * index + 3] = 0;
+                    } else {
+                        const val =
+                            ((annotation.cellGlobalPosError[i] - cellMin) / (cellMax - cellMin));
+                        convertedCellGlobalPosError[4 * index + 0] = 19;
+                        convertedCellGlobalPosError[4 * index + 1] = 22;
+                        convertedCellGlobalPosError[4 * index + 2] = 25;
+                        convertedCellGlobalPosError[4 * index + 3] = Math.floor(255 * (1 - val));
+                    }
                 }
+
+                this.cellGlobalPosErrorTex.image.data = convertedCellGlobalPosError;
+                this.cellGlobalPosErrorTex.image.width = numCells;
+                this.cellGlobalPosErrorTex.image.height = numCells;
+                this.cellGlobalPosErrorTex.needsUpdate = true;
             }
 
-            this.cellGlobalPosErrorTex.image.data = convertedCellGlobalPosError;
-            this.cellGlobalPosErrorTex.image.width = numCells;
-            this.cellGlobalPosErrorTex.image.height = numCells;
-            this.cellGlobalPosErrorTex.needsUpdate = true;
-
-            const convertedIsDilated = new Uint8Array(annotation.cellIsDilated.length * 4);
-            for (let i = 0, l = annotation.cellIsDilated.length; i < l; i++) {
-                const x = Math.floor(i / numCells);
-                const y = i % numCells;
-                const index = y * numCells + x;
-                if (annotation.cellIsDilated[i] === 0) {
-                    convertedIsDilated[4 * index + 0] = 0;
-                    convertedIsDilated[4 * index + 1] = 0;
-                    convertedIsDilated[4 * index + 2] = 0;
-                    convertedIsDilated[4 * index + 3] = 0;
-                } else {
-                    convertedIsDilated[4 * index + 0] = 255;
-                    convertedIsDilated[4 * index + 1] = 255;
-                    convertedIsDilated[4 * index + 2] = 255;
-                    convertedIsDilated[4 * index + 3] = 255;
+            if (annotation.cellIsDilated) {
+                const convertedIsDilated = new Uint8Array(annotation.cellIsDilated.length * 4);
+                for (let i = 0, l = annotation.cellIsDilated.length; i < l; i++) {
+                    const x = Math.floor(i / numCells);
+                    const y = i % numCells;
+                    const index = y * numCells + x;
+                    if (annotation.cellIsDilated[i] === 0) {
+                        convertedIsDilated[4 * index + 0] = 0;
+                        convertedIsDilated[4 * index + 1] = 0;
+                        convertedIsDilated[4 * index + 2] = 0;
+                        convertedIsDilated[4 * index + 3] = 0;
+                    } else {
+                        convertedIsDilated[4 * index + 0] = 255;
+                        convertedIsDilated[4 * index + 1] = 255;
+                        convertedIsDilated[4 * index + 2] = 255;
+                        convertedIsDilated[4 * index + 3] = 255;
+                    }
                 }
+
+                this.isDilatedTex.image.data = convertedIsDilated;
+                this.isDilatedTex.image.width = numCells;
+                this.isDilatedTex.image.height = numCells;
+                this.isDilatedTex.needsUpdate = true;
             }
-            
-            this.isDilatedTex.image.data = convertedIsDilated;
-            this.isDilatedTex.image.width = numCells;
-            this.isDilatedTex.image.height = numCells;
-            this.isDilatedTex.needsUpdate = true;
 
             tempVec3.set(
                 enavDpGrid.position.x + enavDpGrid.radius,
@@ -311,11 +351,11 @@ export class EnavHeightmap extends Group {
             tempQuat.set(0, 0, 0, 1);
             tempMat4.compose(tempVec3, tempQuat, tempScale);
             driver.applyFrameGroundTruthOffset(tempMat4);
-            this.mapFrame.updateWorldMatrix(true);
+            this.mapFrame.updateWorldMatrix(true, false);
             tempMat4.premultiply(this.mapFrame.matrixWorld);
 
-            const heightmapMat = heightmap.mesh.material;
-            const extendedMat = extendedHeightmap.mesh.material;
+            const heightmapMat = heightmap.mesh.material as any;
+            const extendedMat = extendedHeightmap.mesh.material as any;
             tempMat4.invert();
             heightmapMat.textureStampFrameInverse_cell_global_pos_err.copy(tempMat4);
             extendedMat.textureStampFrameInverse_cell_global_pos_err.copy(tempMat4);
@@ -333,7 +373,7 @@ export class EnavHeightmap extends Group {
                 sampler.interpolate = false;
                 extendedHeightmap.sampler = sampler;
             } else {
-                extendedHeightmap.sampler.data = extendedData.cellZ;
+                (extendedHeightmap.sampler as Sampler2D).data = extendedData.cellZ;
             }
             extendedHeightmap.samples.set(extendedNumCells, extendedNumCells);
             extendedHeightmap.update();
@@ -373,14 +413,16 @@ export class EnavHeightmap extends Group {
             for (let i = 0; i < posArr.length; i += 3) {
                 posArr[i + 2] = Math.min(posArr[i + 2], CLIP_PLANE_Z_VALUE);
             }
-            heightmap.mesh.material.uniforms.steepnessClip.value = 0.01;
+            (heightmap.mesh.material as any).uniforms.steepnessClip.value = 0.01;
             tempVec3.set(0, 0, 1);
             tempVec3.applyQuaternion(heightmap.quaternion);
             tempVec3.applyQuaternion(this.mapFrame.quaternion);
-            tempVec3.applyMatrix4(driver.viewer.world.matrixWorld);
-            heightmap.mesh.material.uniforms.steepnessClipVector.value.copy(tempVec3);
+            if (driver.viewer) {
+                tempVec3.applyMatrix4(driver.viewer.world.matrixWorld);
+            }
+            (heightmap.mesh.material as any).uniforms.steepnessClipVector.value.copy(tempVec3);
             // multiply by -1 because previous vector was pointing "down" rel to rover
-            heightmap.mesh.material.uniforms.steepnessColorVector.value.copy(
+            (heightmap.mesh.material as any).uniforms.steepnessColorVector.value.copy(
                 tempVec3.multiplyScalar(-1),
             );
         } else {
@@ -388,16 +430,16 @@ export class EnavHeightmap extends Group {
         }
     }
 
-    reset() {
+    reset(): void {
         if (!this.locked) {
             this.heightmap.visible = false;
         }
     }
 
-    getCostmapUVFromScenePos(pos) {
+    getCostmapUVFromScenePos(pos: Vector3): Vector2 {
         tempVec3.copy(pos);
 
-        const heightmapMat = this.heightmap.mesh.material;
+        const heightmapMat = this.heightmap.mesh.material as any;
         const textureStampFrameInverse = heightmapMat.textureStampFrameInverse_costmap;
         tempVec3.applyMatrix4(textureStampFrameInverse);
         const x = Math.min(Math.max(tempVec3.x + 0.5, 0), 1);
@@ -405,10 +447,10 @@ export class EnavHeightmap extends Group {
         return new Vector2(x, y);
     }
 
-    getCellGlobalPosErrFromScenePos(pos) {
+    getCellGlobalPosErrFromScenePos(pos: Vector3): number {
         tempVec3.copy(pos);
 
-        const heightmapMat = this.heightmap.mesh.material;
+        const heightmapMat = this.heightmap.mesh.material as any;
         const textureStampFrameInverse = heightmapMat.textureStampFrameInverse_cell_global_pos_err;
         tempVec3.applyMatrix4(textureStampFrameInverse);
         const x = Math.min(Math.max(tempVec3.x + 0.5, 0), 1);
@@ -418,17 +460,17 @@ export class EnavHeightmap extends Group {
         const vIndex = Math.floor(x * this.cellGlobalPosErrorTex.image.height);
         const index = (vIndex * this.cellGlobalPosErrorTex.image.height + uIndex);
 
-        if (this._lastInfo && index < this._lastInfo.cellGlobalPosError.length) {
+        if (this._lastInfo?.cellGlobalPosError && index < this._lastInfo.cellGlobalPosError.length) {
             return this._lastInfo.cellGlobalPosError[index];
         } else {
             return Number.NaN;
         }
     }
 
-    getIsDilatedFromScenePos(pos) {
+    getIsDilatedFromScenePos(pos: Vector3): boolean {
         tempVec3.copy(pos);
 
-        const heightmapMat = this.heightmap.mesh.material;
+        const heightmapMat = this.heightmap.mesh.material as any;
         const textureStampFrameInverse = heightmapMat.textureStampFrameInverse_is_dilated;
         tempVec3.applyMatrix4(textureStampFrameInverse);
         const x = Math.min(Math.max(tempVec3.x + 0.5, 0), 1);
@@ -438,16 +480,18 @@ export class EnavHeightmap extends Group {
         const vIndex = Math.floor(x * this.isDilatedTex.image.height);
         const index = (vIndex * this.isDilatedTex.image.height + uIndex);
 
-        if (this._lastInfo && index < this._lastInfo.cellIsDilated?.length) {
+        if (this._lastInfo?.cellIsDilated && index < this._lastInfo.cellIsDilated.length) {
             return this._lastInfo.cellIsDilated[index] !== 0;
         } else {
             return false;
         }
     }
 
-    cacheMatrices() {
+    cacheMatrices(): void {
         const driver = this.driver;
+        if (!driver) return;
         const viewer = driver.viewer;
+        if (!viewer) return;
         const options = driver.options;
         const simRobot = viewer.getRobot(options.robot);
         const gtRobot = viewer.getRobot(options.groundTruthRobot);
@@ -459,10 +503,12 @@ export class EnavHeightmap extends Group {
             this.gtRobotMat4.identity();
         }
 
-        simRobot.updateWorldMatrix(false, false);
+        if (simRobot) {
+            simRobot.updateWorldMatrix(false, false);
+            this.simRobotMat4.copy(simRobot.matrixWorld);
+        }
         this.mapFrame.updateWorldMatrix(false, false);
 
         this.mapFrameMat4.copy(this.mapFrame.matrixWorld);
-        this.simRobotMat4.copy(simRobot.matrixWorld);
     }
 }

@@ -54,7 +54,25 @@ function parseEnavCostmap(node) {
 }
 
 
+interface Annotation {
+    type: string;
+    [key: string]: unknown;
+}
+
+interface Frame {
+    time: number;
+    startTime?: number;
+    endTime?: number;
+    annotations: Annotation[];
+}
+
 export class EnavArksmlLoader extends ArksmlLoader {
+    fetchOptions: { credentials: string };
+    outputFrames: boolean;
+    eventDuration: number;
+    minimumDuration: number;
+    load: (url: string) => Promise<unknown>;
+
     constructor(parsers = {}) {
         parsers = Object.assign(
             {
@@ -69,20 +87,20 @@ export class EnavArksmlLoader extends ArksmlLoader {
         super(parsers);
     }
 
-    preprocessFrames(rawSpans, rawEvents, name) {
+    preprocessFrames(rawSpans: Array<{ startTime: number; endtime: number; annotations: any[] }>, rawEvents: Array<{ time: number; annotations: any[] }>, name: string) {
         // extract all of the EnavDp2DPose from rawSpans
         // and remove them from rawSpans
-        const allEnavDp2DPose = [];
+        const allEnavDp2DPose: Array<{startTime: number, endTime: number, pose: Annotation}> = [];
         for (let i = 0, l = rawSpans.length; i < l; i++) {
-            const { startTime, endTime, annotations } = rawSpans[i];
+            const { startTime, endtime, annotations } = rawSpans[i];
             const dpIndex = annotations.findIndex(elem => {
                 return elem.type === 'EnavDp2DPose';
             });
 
-            if (dpIndex >= 0) {
+            if (dpIndex >= 0 && startTime !== undefined && endtime !== undefined) {
                 const enavDp2DPose = {
                     startTime: startTime,
-                    endTime: endTime,
+                    endTime: endtime,
                     pose: annotations[dpIndex],
                 };
                 annotations.splice(dpIndex, 1);
@@ -109,7 +127,7 @@ export class EnavArksmlLoader extends ArksmlLoader {
             });
 
             // there's probably a lot of duplicates, remove dupes
-            const duplicates = [];
+            const duplicates: Array<number[]> = [];
             let currIndex = 0;
             for (let i = 1, l = allEnavDp2DPose.length; i < l; i++) {
                 const prev = allEnavDp2DPose[currIndex];
@@ -124,7 +142,7 @@ export class EnavArksmlLoader extends ArksmlLoader {
             }
             duplicates.push([currIndex, allEnavDp2DPose.length - 1]);
 
-            const uniqueEnavDp2DPose = [];
+            const uniqueEnavDp2DPose: Array<{startTime: number, endTime: number, pose: Annotation}> = [];
             for (let i = 0, l = duplicates.length; i < l; i++) {
                 const dupe = duplicates[i];
                 uniqueEnavDp2DPose.push({
@@ -137,6 +155,7 @@ export class EnavArksmlLoader extends ArksmlLoader {
             for (let i = 0, l = rawSpans.length; i < l; i++) {
             // find corresponding enavDp2DPose
                 const { startTime, annotations } = rawSpans[i];
+                if (startTime === undefined) continue;
                 let foundIndex = -1;
                 for (let j = 0, ll = uniqueEnavDp2DPose.length; j < ll; j++) {
                     const currPose = uniqueEnavDp2DPose[j];

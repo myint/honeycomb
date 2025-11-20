@@ -35,6 +35,6 @@ export function registerCaspianLoaders() {
         return new MarsSkyDriver(options, manager);
     });
 
-    Loaders.registerTelemetryAnimatorLoader('rksml', loadRKSML);
-    Loaders.registerTelemetryAnimatorLoader('arksml', loadARKSML);
+    Loaders.registerTelemetryAnimatorLoader('rksml', loadRKSML as any);
+    Loaders.registerTelemetryAnimatorLoader('arksml', loadARKSML as any);
 }

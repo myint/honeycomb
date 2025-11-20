@@ -6,9 +6,6 @@ import HoneycombLoadWrapper from './HoneycombLoadWrapper';
 import { EventWatcher } from '../EventWatcher';
 
 const defaultTheme = createTheme({
-    root: {
-        color: '#fff',
-    },
     palette: {
         primary: { main: '#fff' },
         secondary: { main: '#52c7b8' },
@@ -18,7 +15,6 @@ const defaultTheme = createTheme({
             paper: '#2b373e',
         },
     },
-    color: '#fff',
 });
 
 const VIEWER_EVENTS = ['change', 'vrdisplayconnectionchange', 'toggle-tag'];
@@ -66,8 +62,8 @@ export default class extends Component<any, any> {
         const ComponentType = componentType;
 
         let loadPercent = 1;
-        let managerEventWatchers = null;
-        let viewerEventWatchers = null;
+        let managerEventWatchers: JSX.Element | null = null;
+        let viewerEventWatchers: JSX.Element | null = null;
         if (manager) {
             loadPercent = manager.total === 0 ? 1.0 : Math.min(manager.loaded / manager.total, 1.0);
             managerEventWatchers = (

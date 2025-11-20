@@ -20,7 +20,7 @@ const settingsVersion = '0.0.12';
 
 export class HoneycombBaseApp extends Component<any, any> {
     listeners: DisposableEventListeners;
-    extraSettings: any;
+    extraSettings: Record<string, Array<{label: string; type: string; onChange?: (e: unknown, val: unknown) => void; [key: string]: unknown}>>;
 
     constructor(props) {
         super(props);
@@ -33,7 +33,7 @@ export class HoneycombBaseApp extends Component<any, any> {
             containerElement: null,
             appProps: {},
             toggleNotif: { message: '', open: false, timeout: null },
-            lockedData: {},
+            lockedData: {} as Record<string, any>,
         };
 
         this.listeners = new DisposableEventListeners();
@@ -162,7 +162,7 @@ export class HoneycombBaseApp extends Component<any, any> {
                 viewer.animators[timeInfo.events].frames :
                 null;
 
-        let timelineDataVolumes = null;
+        let timelineDataVolumes: Record<string, any> | null = null;
         const { options } = config;
 
         let playbackSpeedOptions;
@@ -171,13 +171,13 @@ export class HoneycombBaseApp extends Component<any, any> {
         }
 
         if (options.timelineDataVolumes && options.timelineDataVolumes.length > 0) {
-            timelineDataVolumes = {};
+            const volumes: Record<string, any> = {};
             options.timelineDataVolumes.forEach(val => {
                 const telemKey = val.telemetry;
                 if (telemKey in viewer.animators) {
                     const animator = viewer.animators[telemKey];
                     if (!animator.isBufferedAnimator) {
-                        timelineDataVolumes[telemKey] = {
+                        volumes[telemKey] = {
                             frames: animator.frames,
                             color: val.color,
                         };
@@ -186,6 +186,7 @@ export class HoneycombBaseApp extends Component<any, any> {
                     }
                 }
             });
+            timelineDataVolumes = volumes;
         }
 
         const viewerStateChanged = () => {
@@ -275,7 +276,7 @@ export class HoneycombBaseApp extends Component<any, any> {
         configSettingsKeys.forEach(key => {
             const settingsToAdd = [...(config.options.settings[key].map(t => {
                 viewer.toggle(t.tag, t.default);
-                const setting: any = {
+                const setting: {label: string; type: string; onChange?: (e: unknown, val: unknown) => void; [key: string]: unknown} = {
                     label: t.label,
                     value: t.default,
                     type: t.type,
@@ -356,7 +357,7 @@ export class HoneycombBaseApp extends Component<any, any> {
                                 prevToggleNotif.timeout = setTimeout(this.hideToggleNotification, 1000);
                                 return { toggleNotif: prevToggleNotif };
                             });
-                            setting.onChange(null, !setting.value);
+                            setting.onChange?.(null, !setting.value);
                         }
                     });
                 }

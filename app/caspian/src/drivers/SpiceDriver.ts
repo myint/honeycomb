@@ -1,6 +1,8 @@
 import { Driver } from '@gov.nasa.jpl.honeycomb/core';
 
 export class SpiceDriver extends Driver<any> {
+    isSpiceDriver: boolean;
+
     constructor(options, manager) {
         super(manager, options);
 
@@ -20,7 +22,9 @@ export class SpiceDriver extends Driver<any> {
     _applySunPosition(tel) {
         if (tel.sun_x && tel.sun_y && tel.sun_z) {
             const viewer = this.viewer;
-            viewer.lightDirection
+            if (!viewer) return;
+
+            (viewer as any).lightDirection
                 .set(tel.sun_x, tel.sun_y, tel.sun_z)
                 .multiplyScalar(-1)
                 .normalize();

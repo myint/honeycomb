@@ -30,9 +30,11 @@ const GRAPH_COLORS = [
 ];
 
 const DEFAULT_TIME_FORMAT_TOKEN = '__DEFAULT_TIME_FORMAT__';
-export default class extends Component {
-    constructor() {
-        super(...arguments);
+export default class extends Component<any, any> {
+    viewPlayerComponent: unknown;
+
+    constructor(props: any) {
+        super(props);
 
         const { defaultTimeFormat, baseTimeFormat } = this.props;
 
@@ -220,7 +222,7 @@ export default class extends Component {
         });
     };
 
-    getCurrentPointCloudTopic = (_index = null) => {
+    getCurrentPointCloudTopic = (_index: number | null = null) => {
         const pointCloudTopicKeys = this.props.viewer.pointCloudSettings ?
             Object.keys(this.props.viewer.pointCloudSettings) : null;
 
@@ -287,7 +289,7 @@ export default class extends Component {
 
         const colorChannelName = e.target.value;
 
-        let useRainbowColor = null;
+        let useRainbowColor: boolean | null = null;
         if (['x', 'y', 'z'].includes(colorChannelName)) {
             useRainbowColor = true;
         } else if (colorChannelName === 'none') {
@@ -327,8 +329,8 @@ export default class extends Component {
             Object.keys(this.props.viewer.pointCloudSettings) : null;
 
         // find new index value
-        const newIndex =
-            pointCloudTopicKeys.findIndex(key => key === newPointCloudTopic);
+        const newIndex = pointCloudTopicKeys ?
+            pointCloudTopicKeys.findIndex(key => key === newPointCloudTopic) : -1;
 
         const pointCloudTopic = this.getCurrentPointCloudTopic(newIndex);
 
@@ -617,7 +619,7 @@ export default class extends Component {
         } = this.props;
         const { currTimeFormat, drawerOpen, currSliderStartTime, currSliderEndTime, loopOnSeekToMaps } = this.state;
 
-        let drawerComponent = null;
+        let drawerComponent: JSX.Element | null = null;
         if (drawerOpen && (charts.length || images.length)) {
             // const hierarchy = new SceneHierarchy(viewer.world);
             // drawerComponent= <SceneHierarchyComponent

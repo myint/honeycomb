@@ -3,6 +3,7 @@ const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
+const ForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
 const cssAutoPrefixPlugin = require('autoprefixer');
 const merge = require('lodash.merge');
 const currentDirectory = path.resolve('.');
@@ -102,6 +103,11 @@ const createConfig = (config, currentDirectory) => env => {
                 ]
                 : []),
             ExtractStyles,
+            new ForkTsCheckerWebpackPlugin({
+                typescript: {
+                    configFile: path.resolve(currentDirectory, '../../tsconfig.json'),
+                },
+            }),
         ],
         module: {
             rules: [

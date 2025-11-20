@@ -27,7 +27,7 @@ export function resampleData(data, interpolate = true) {
     const resampledTimes = data.flatMap(d => d[0] || []).sort((a, b) => a - b);
 
     // create a list of resampled data
-    const resampledValuesList = new Array(data.length).fill().map(() => []);
+    const resampledValuesList: number[][] = new Array(data.length).fill(null).map(() => []);
     for (let d = 0, dl = data.length; d < dl; d ++) {
         const [times = [], values = []] = data[d];
         const resampledValues = resampledValuesList[d];

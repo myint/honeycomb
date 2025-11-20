@@ -2,6 +2,9 @@ import { MarsSky } from '@gov.nasa.jpl.honeycomb/mars-sky';
 import { SpiceDriver } from './SpiceDriver';
 
 export class MarsSkyDriver extends SpiceDriver {
+    sky: any;
+    isMarsSkyDriver: boolean;
+
     constructor(options, manager) {
         super(manager, options);
 
@@ -13,6 +16,7 @@ export class MarsSkyDriver extends SpiceDriver {
     initialize() {
         super.initialize();
         const viewer = this.viewer;
+        if (!viewer) return;
 
         const sky = new MarsSky();
         sky.scale.setScalar(45000);
@@ -32,13 +36,15 @@ export class MarsSkyDriver extends SpiceDriver {
         const telemetryState = state && state[telemetryField];
         if (!telemetryState) {
             const viewer = this.viewer;
-            this.sky.sunPosition.copy(viewer.lightDirection).multiplyScalar(-1);
+            if (!viewer) return;
+
+            this.sky.sunPosition.copy((viewer as any).lightDirection).multiplyScalar(-1);
             this._updateLights();
         }
     }
 
     _applySunPosition(tel) {
-        if (tel.sunDir) {
+        if (tel.sunDir && this.viewer) {
             this.sky.sunPosition.set(tel.sunDir[0], tel.sunDir[1], tel.sunDir[2]).normalize();
             this._updateLights();
             this.viewer.dirty = true;
@@ -47,13 +53,14 @@ export class MarsSkyDriver extends SpiceDriver {
 
     _updateLights() {
         const { viewer, sky } = this;
+        if (!viewer) return;
 
         // the current CSM plugin for three.js does not currently update the already
         // created lights when setting the lightIntensity field so we iterate over them
         // for now.
         const lightIntensity = sky.getDirectionalIntensity();
-        viewer.setLightIntensity(lightIntensity);
-        viewer.lightDirection.copy(sky.sunPosition).multiplyScalar(-1);
+        (viewer as any).setLightIntensity(lightIntensity);
+        (viewer as any).lightDirection.copy(sky.sunPosition).multiplyScalar(-1);
 
         sky.getColor(viewer.ambientLight.color);
         viewer.ambientLight.intensity = sky.getAmbientIntensity();

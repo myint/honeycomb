@@ -14,12 +14,27 @@ import { LabeledVertex } from '@gov.nasa.jpl.honeycomb/telemetry-primitives';
 import { FrameTransformer } from '@gov.nasa.jpl.honeycomb/frame-transformer';
 import { EnavHeightmap } from './EnavHeightmap';
 import { EnavCostmap } from './EnavCostmap';
-import { costIndexToColor } from './constants';
+import { costIndexToColor, costStringToIndex } from './constants';
 
 const tempVec3 = new Vector3();
 const tempMat4 = new Matrix4();
 
+interface ArcContainer {
+    mapFrame?: {
+        matrixWorld: Matrix4;
+    };
+}
+
 export class EnavArksmlDriver extends Driver<any> {
+    enavGroup: Group;
+    _applyGroundTruth: boolean;
+    isEnavArksmlDriver: boolean;
+    heightmap: EnavHeightmap;
+    costmapTex: EnavCostmap;
+    heightmapTex: DataTexture;
+    sampledTerrainLabel: LabeledVertex;
+    arcContainer?: ArcContainer;
+
     constructor(options, manager) {
         super(manager, options);
         this.options = Object.assign(
@@ -33,6 +48,7 @@ export class EnavArksmlDriver extends Driver<any> {
 
     initialize() {
         const viewer = this.viewer;
+        if (!viewer) return;
 
         // instantiate map frame
         const enavGroup = new Group();
@@ -67,8 +83,8 @@ export class EnavArksmlDriver extends Driver<any> {
         const costmapTex = new EnavCostmap();
         costmapTex.driver = this;
 
-        const heightmapDefines = heightmap.heightmap.mesh.material.defines;
-        const extendedHeightmapDefines = heightmap.extendedHeightmap.mesh.material.defines;
+        const heightmapDefines = (heightmap.heightmap.mesh.material as any).defines;
+        const extendedHeightmapDefines = (heightmap.extendedHeightmap.mesh.material as any).defines;
 
         viewer.tags.addTag(enabled => {
             const toggle = enabled ? 1 : 0;
@@ -136,11 +152,12 @@ export class EnavArksmlDriver extends Driver<any> {
             this.forceUpdate();
         }, 'ground-truth');
 
-        const interactionManager = this.viewer.interactionManager;
+        const interactionManager = this.viewer?.interactionManager;
+        if (!interactionManager) return;
 
         const options = this.options;
         if (options.keydownInteraction) {
-            let prevTimeout = null;
+            let prevTimeout: NodeJS.Timeout | null = null;
             interactionManager.addEventListener('keydown', e => {
                 // oddly pressing ALT key once makes browser lose focus of
                 // honeycomb app, using CTRL instead
@@ -158,7 +175,7 @@ export class EnavArksmlDriver extends Driver<any> {
                         const uIndex = Math.floor(uv.x * costmapTex.image.width);
                         const vIndex = Math.floor(uv.y * costmapTex.image.height);
                         const costmapIndex = (vIndex * costmapTex.image.height + uIndex) * 4;
-                        let color = null;
+                        let color: { r: number; g: number; b: number; } | null = null;
                         let colorIndex = -1;
                         if (costmapTex.image.data) {
                             color = {
@@ -215,13 +232,15 @@ export class EnavArksmlDriver extends Driver<any> {
 
     update(state, diff) {
         const viewer = this.viewer;
+        if (!viewer) return;
+
         const options = this.options;
         const robot = viewer.getRobot(options.robot);
         const enavAnnotations = state[options.telemetry]
             ? state[options.telemetry].annotations
             : null;
 
-        robot.updateWorldMatrix(false, false);
+        robot?.updateWorldMatrix(false, false);
 
         const didChange = diff.didChange(options.telemetry, 'annotations');
         if (didChange) {
@@ -262,6 +281,8 @@ export class EnavArksmlDriver extends Driver<any> {
         super.dispose();
 
         const viewer = this.viewer;
+        if (!viewer) return;
+
         viewer.tags.removeObject(this.heightmap);
 
         const costmapTaggedObjects = viewer.tags.getObjects(
@@ -284,14 +305,19 @@ export class EnavArksmlDriver extends Driver<any> {
     // input vec.z should be 0
     fixHeight(vec) {
         const viewer = this.viewer;
+        if (!viewer) return;
+
         const robot = viewer.getRobot(this.options.robot);
+        if (!robot) return;
+        if (!this.arcContainer?.mapFrame) return;
+
         const siteFrameVec = new Vector3();
         siteFrameVec.copy(vec);
 
         // convert arc position in map frame to viewer.world's frame
         FrameTransformer.transformPoint(
             this.arcContainer.mapFrame.matrixWorld,
-            this.viewer.world.matrixWorld,
+            viewer.world.matrixWorld,
             siteFrameVec,
             siteFrameVec,
         );
@@ -318,12 +344,12 @@ export class EnavArksmlDriver extends Driver<any> {
     }
 
     applyFrameGroundTruthOffset(mat4) {
-        if (this._applyGroundTruth) {
+        if (this._applyGroundTruth && this.viewer) {
             const options = this.options;
             const simRobot = this.viewer.getRobot(options.robot);
             const groundTruthRobot = this.viewer.getRobot(options.groundTruthRobot);
 
-            if (groundTruthRobot) {
+            if (groundTruthRobot && simRobot) {
                 simRobot.updateWorldMatrix(false, false);
                 groundTruthRobot.updateWorldMatrix(false, false);
                 this.enavGroup.updateWorldMatrix(false, false);
@@ -351,12 +377,12 @@ export class EnavArksmlDriver extends Driver<any> {
     }
 
     applyPosGroundTruthOffset(pos) {
-        if (this._applyGroundTruth) {
+        if (this._applyGroundTruth && this.viewer) {
             const options = this.options;
             const simRobot = this.viewer.getRobot(options.robot);
             const groundTruthRobot = this.viewer.getRobot(options.groundTruthRobot);
 
-            if (groundTruthRobot) {
+            if (groundTruthRobot && simRobot) {
                 simRobot.updateWorldMatrix(false, false);
                 groundTruthRobot.updateWorldMatrix(false, false);
                 this.enavGroup.updateWorldMatrix(false, false);
@@ -383,13 +409,13 @@ export class EnavArksmlDriver extends Driver<any> {
         }
     }
 
-    reversePosGroundTruthOffset(pos, simRobotMat4 = null, gtRobotMat4 = null, mapFrameMat4 = null) {
-        if (this._applyGroundTruth) {
+    reversePosGroundTruthOffset(pos: Vector3, simRobotMat4: Matrix4 | null = null, gtRobotMat4: Matrix4 | null = null, mapFrameMat4: Matrix4 | null = null): void {
+        if (this._applyGroundTruth && this.viewer) {
             const options = this.options;
             const simRobot = this.viewer.getRobot(options.robot);
             const groundTruthRobot = this.viewer.getRobot(options.groundTruthRobot);
 
-            if (groundTruthRobot) {
+            if (groundTruthRobot && simRobot) {
                 simRobot.updateWorldMatrix(false, false);
                 groundTruthRobot.updateWorldMatrix(false, false);
                 this.enavGroup.updateWorldMatrix(false, false);

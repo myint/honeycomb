@@ -86,13 +86,13 @@ export class SettingsMenu extends Component<any, any> {
                             onClick={this.submitBug}>
                             Submit Bug
                         </Button>
-                        {window.env?.version ?
+                        {(window as any).env?.version ?
                             <Typography
                                 variant="caption"
                                 className={`${styles.submenuItem} ${styles.gitHash}`}
                             >
                                 <span>Rev</span>
-                                <span>{window.env.version}</span>
+                                <span>{(window as any).env.version}</span>
                             </Typography> :
                             null}
                     </div>

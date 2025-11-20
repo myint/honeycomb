@@ -1,9 +1,10 @@
 import { FrameTransformer } from '@gov.nasa.jpl.honeycomb/frame-transformer';
 import { Driver } from '@gov.nasa.jpl.honeycomb/core';
 import { Group, Vector3, Vector2 } from 'three';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineAnnotation } from '@gov.nasa.jpl.honeycomb/telemetry-primitives';
 import { DisposableEventListeners } from '@gov.nasa.jpl.honeycomb/three-extensions';
+import type { URDFRobot } from 'urdf-loader';
 
 function applyPosition(obj, state, map) {
     if (map.x in state) obj.position.x = state[map.x];
@@ -45,6 +46,10 @@ function applyJointVisibility(robot, state, jointVisMap) {
 }
 
 export class RksmlDriver extends Driver<any> {
+    isRksmlDriver: boolean;
+    listeners: DisposableEventListeners;
+    _robotPath: Group | null;
+
     constructor(options, manager) {
         super(manager, options);
 
@@ -70,12 +75,14 @@ export class RksmlDriver extends Driver<any> {
 
     initialize() {
         const viewer = this.viewer;
+        if (!viewer) return;
+
         const listeners = this.listeners;
         this._robotPath = null;
 
         const updateDrivePath = () => {
             const animator = viewer.getAnimator(this.options.telemetry);
-            const robot = viewer.getRobot(this.options.robot);
+            const robot = viewer.getRobot(this.options.robot) as URDFRobot | undefined;
 
             if (robot && animator) {
                 const options = this.options;
@@ -101,10 +108,11 @@ export class RksmlDriver extends Driver<any> {
                 for (const i in paths) {
                     let posInitialized = false;
                     const name = paths[i];
-                    const positions = [];
-                    animator
+                    const positions: number[] = [];
+                    (animator as any)
                         .forEachFrame(state => {
                             const frame = robot.frames[name];
+                            if (!frame) return;
                             applyJointAngles(robot, state, jointMap);
                             if (applyPosition(robot, state, positionMap)) {
                                 posInitialized = true;
@@ -145,7 +153,7 @@ export class RksmlDriver extends Driver<any> {
             } else if (this._robotPath) {
                 viewer.world.remove(this._robotPath);
                 viewer.tags.removeObject(this._robotPath);
-                this._robotPath.traverse(c => {
+                this._robotPath.traverse((c: any) => {
                     if (c.material) {
                         c.material.dispose();
                         c.geometry.dispose();
@@ -180,7 +188,7 @@ export class RksmlDriver extends Driver<any> {
     dispose() {
         this.listeners.dispose();
         if (this._robotPath) {
-            this._robotPath.traverse(c => {
+            this._robotPath.traverse((c: any) => {
                 if (c.material) {
                     c.material.dispose();
                     c.geometry.dispose();
@@ -191,10 +199,12 @@ export class RksmlDriver extends Driver<any> {
 
     update(state, diff) {
         const viewer = this.viewer;
+        if (!viewer) return;
+
         const positionMap = this.options.positionMap;
         const jointMap = this.options.jointMap;
         const jointVisibilityMap = this.options.jointVisibilityMap;
-        const robot = viewer.getRobot(this.options.robot);
+        const robot = viewer.getRobot(this.options.robot) as URDFRobot | undefined;
         const telemetryField = this.options.telemetry;
         const telemetryState = state && state[telemetryField];
 

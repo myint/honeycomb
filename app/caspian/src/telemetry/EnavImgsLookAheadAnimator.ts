@@ -2,6 +2,11 @@ import { TelemetryAnimator, LookAheadAnimatorMixin } from '@gov.nasa.jpl.honeyco
 import { JobRunner } from '@gov.nasa.jpl.honeycomb/scheduling-utilities';
 
 export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnimator<any>) {
+    isEnavImgsLookAheadAnimator: boolean;
+    _preloadedFiles: Record<string, { references: number; cacheImgURL?: string; promise?: Promise<any> & { cancel?: () => void } }>;
+    _jobRunner: JobRunner;
+    fetchOptions: RequestInit;
+
     constructor(frames) {
         super(frames);
 
@@ -15,11 +20,11 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
     }
 
     /* Overrides */
-    preloadData(state) {
+    preloadData(state: {annotations?: Array<{permalink?: string; [key: string]: unknown}>}): Promise<void>[] | null {
         const { annotations } = state;
         if (annotations) {
-            const promises = [];
-            annotations.forEach(val => {
+            const promises: Promise<void>[] = [];
+            annotations.forEach((val: {permalink?: string; [key: string]: unknown}) => {
                 let pr = this._preloadImage(val);
                 if (pr) promises.push(pr);
             });
@@ -30,6 +35,7 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
                 return null;
             }
         }
+        return null;
     }
 
     processState(state) {
@@ -72,7 +78,7 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
             return obj.promise;
         } else {
             const pr = this._preloadFile(annotation)
-                .then(res => res.blob())
+                .then((res: Response) => res.blob())
                 .then(blob => {
                     this._preloadedFiles[annotation.ocs_name].cacheImgURL =
                         URL.createObjectURL(blob);
@@ -89,11 +95,11 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
         }
     }
 
-    _preloadFile(annotation) {
+    _preloadFile(annotation): Promise<Response> & { cancel?: () => void } {
         const path = annotation.permalink;
         const controller = new AbortController();
 
-        const obj = { references: 1 };
+        const obj: any = { references: 1 };
         const signal = controller.signal;
         // checking res.ok here because fetch will only throw if there's a network error
         // https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#Checking_that_the_fetch_was_successful
@@ -113,7 +119,7 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
 
         obj.promise = pr;
         this._preloadedFiles[annotation.ocs_name] = obj;
-        return pr;
+        return pr as any;
     }
 
     _unloadImage(annotation) {
@@ -129,7 +135,7 @@ export class EnavImgsLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryA
             this._preloadedFiles[annotation.ocs_name].references--;
 
             if (this._preloadedFiles[annotation.ocs_name].references === 0) {
-                this._preloadedFiles[annotation.ocs_name].promise.cancel();
+                this._preloadedFiles[annotation.ocs_name].promise?.cancel?.();
                 return true;
             } else if (this._preloadedFiles[annotation.ocs_name].references < 0) {
                 throw new Error('EnavImgsLookAheadAnimator: References somehow became less than 0');

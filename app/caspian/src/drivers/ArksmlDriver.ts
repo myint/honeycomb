@@ -20,9 +20,31 @@ import merge from 'lodash.merge';
 const redLine = new LineMaterial({ color: 0xff6b50, linewidth: 1 });
 const blueLine = new LineMaterial({ color: 0x56a7ff, linewidth: 1 });
 
-export class ArksmlDriver extends Driver<any> {
-    options: any;
-    cameraFrustums: any;
+interface ArksmlState {
+    annotations?: Array<Record<string, unknown>>;
+}
+
+interface ArksmlOptions {
+    telemetry?: string | null;
+    cameraModels?: string | null;
+    renderOrderKiz?: number;
+    renderOrderKoz?: number;
+    robot?: string;
+    keepzone: {
+        line: boolean;
+        lineWidth: number;
+        lineOpacity: number;
+        opacity: number;
+        inFillColor: string;
+        inLineColor: string;
+        outFillColor: string;
+        outLineColor: string;
+    };
+}
+
+export class ArksmlDriver extends Driver<ArksmlState> {
+    options: ArksmlOptions;
+    cameraFrustums: Record<string, any>;
     kioz: any;
     kiozContainer: Group;
     disposed: boolean;
@@ -64,7 +86,9 @@ export class ArksmlDriver extends Driver<any> {
     }
 
     dispose() {
-        const { cameraFrustums, kioz, viewer } = this.cameraFrustums;
+        const { cameraFrustums, kioz, viewer } = this;
+        if (!viewer) return;
+
         for (const name in cameraFrustums) {
             const group = cameraFrustums[name];
             group.traverse(c => {
@@ -80,14 +104,16 @@ export class ArksmlDriver extends Driver<any> {
                 group.parent.remove(group);
             }
         }
-        kioz.rectangle.dispose();
-        kioz.circle.dispose();
-        kioz.triangle.dispose();
+        kioz.rectangle?.dispose();
+        kioz.circle?.dispose();
+        kioz.triangle?.dispose();
         this.disposed = true;
     }
 
     _initializeKIOZ() {
         const { kioz, viewer, kiozContainer, options } = this;
+        if (!viewer) return;
+
         const keepOutFillColor = new Color(options.keepzone.outFillColor).convertSRGBToLinear();
         const keepInFillColor = new Color(options.keepzone.inFillColor).convertSRGBToLinear();
         const keepOutLineColor = new Color(options.keepzone.outLineColor).convertSRGBToLinear();
@@ -296,7 +322,7 @@ export class ArksmlDriver extends Driver<any> {
         const cameraDefinitions = await cameraLoader.load(manager.resolveURL(cameraModels));
         const viewer = this.viewer;
 
-        if (this.disposed) {
+        if (this.disposed || !viewer) {
             return;
         }
 
@@ -374,6 +400,8 @@ export class ArksmlDriver extends Driver<any> {
      */
     _hideCameraFrustums() {
         const viewer = this.viewer;
+        if (!viewer) return;
+
         const cameraFrustums = this.cameraFrustums;
         for (const name in cameraFrustums) {
             if (cameraFrustums[name].visible) {
@@ -385,8 +413,10 @@ export class ArksmlDriver extends Driver<any> {
 
     update(state, diff) {
         const { viewer, options } = this;
+        if (!viewer) return;
+
         const { telemetry } = options;
-        const annotations = state[telemetry] ? state[telemetry].annotations || [] : [];
+        const annotations = (telemetry && state[telemetry]) ? (state[telemetry] as any).annotations || [] : [];
 
         // TODO: diffing currently not working properly with this driver, it makes rewinding turn the annotations on and off
         if (annotations && diff.didChange(telemetry, 'annotations')) {

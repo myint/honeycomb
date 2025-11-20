@@ -12,7 +12,7 @@ const { ipcRenderer } = require('electron');
 
 const LOCAL_STORAGE_KEY = 'honeycomb-settings';
 
-export class TelemFilePicker extends Component<{}, { selectedFiles: Array<any>, spiceMetaKernel: any}> {
+export class TelemFilePicker extends Component<Record<string, never>, { selectedFiles: Array<string>, spiceMetaKernel: string | null}> {
     constructor(props) {
         super(props);
 
@@ -55,7 +55,7 @@ export class TelemFilePicker extends Component<{}, { selectedFiles: Array<any>, 
         event.preventDefault();
         const items = event.dataTransfer.items;
         if (items) {
-            const droppedFiles = [];
+            const droppedFiles: string[] = [];
 
             for (let i = 0, l = items.length; i < l; i++) {
                 if (items[i].kind === 'file') {

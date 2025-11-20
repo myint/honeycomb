@@ -65,7 +65,7 @@ export class PlayerTimeStamp extends PureComponent<any, any> {
         );
 
         const timeDisplay = this.state.editingTime ? this.state.timeValue : absCurrTime;
-        let absTimeComponents = null;
+        let absTimeComponents: JSX.Element | null = null;
         if (timeDisplay || timeDisplay === '') {
             absTimeComponents = <><input
                 type="text"

@@ -93,7 +93,7 @@ function AutoField(props) {
                     step={step}
                     onChange={onChange}
                     style={{ margin: '15px 0' }}
-                    readOnly={readOnly}
+                    disabled={readOnly}
 
                     // TOOD: Figure out how to propagate the name
                     // onto the slider element so it can be tracked

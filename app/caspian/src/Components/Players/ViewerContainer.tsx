@@ -1,8 +1,25 @@
 import React, { Component } from 'react';
 import { Debouncer } from '@gov.nasa.jpl.honeycomb/scheduling-utilities';
 
-export class ViewerContainer extends Component {
-    constructor(props) {
+interface ViewerContainerProps {
+    viewer: {
+        domElement?: HTMLElement;
+        renderer?: {domElement: HTMLElement};
+        setPixelRatio?: (ratio: number) => void;
+        setSize?: (width: number, height: number) => void;
+        isOptimizedViewer?: boolean;
+        optimizer?: {restart: () => void};
+    };
+    style?: React.CSSProperties;
+}
+
+export class ViewerContainer extends Component<ViewerContainerProps> {
+    lastContentRect: DOMRectReadOnly | null;
+    debouncer: Debouncer;
+    resizeObserver: ResizeObserver;
+    _viewerContainer: HTMLDivElement | null = null;
+
+    constructor(props: ViewerContainerProps) {
         super(props);
 
         if (typeof ResizeObserver === 'undefined') {
@@ -26,8 +43,11 @@ export class ViewerContainer extends Component {
 
         const debouncer = this.debouncer;
         const contentRect = this.lastContentRect;
+        if (!contentRect) return;
+
         const viewer = this.props.viewer;
-        const domElement = viewer.renderer.domElement;
+        const domElement = viewer.renderer?.domElement;
+        if (!domElement) return;
 
         // resize the canvas immediately to avoid as much visual jumping as possible
         domElement.style.width = contentRect.width + 'px';
@@ -35,11 +55,12 @@ export class ViewerContainer extends Component {
 
         debouncer.run('resize', () => {
             const contentRect = this.lastContentRect;
-            viewer.setPixelRatio(window.devicePixelRatio);
-            viewer.setSize(contentRect.width, contentRect.height);
+            if (!contentRect) return;
+            viewer.setPixelRatio?.(window.devicePixelRatio);
+            viewer.setSize?.(contentRect.width, contentRect.height);
 
             if (viewer.isOptimizedViewer) {
-                viewer.optimizer.restart();
+                viewer.optimizer?.restart();
             }
         });
     }
@@ -50,37 +71,44 @@ export class ViewerContainer extends Component {
 
     componentDidMount() {
         const container = this._viewerContainer;
+        if (!container) return;
+
         const viewer = this.props.viewer;
         const domElement = viewer.domElement;
         const resizeObserver = this.resizeObserver;
 
-        container.appendChild(domElement);
+        if (domElement) {
+            container.appendChild(domElement);
+        }
         resizeObserver.observe(container);
 
-        viewer.setSize(container.offsetWidth, container.offsetHeight);
-        viewer.setPixelRatio(window.devicePixelRatio);
+        viewer.setSize?.(container.offsetWidth, container.offsetHeight);
+        viewer.setPixelRatio?.(window.devicePixelRatio);
 
         // pixel ratio changes trigger a window resize event
         window.addEventListener('resize', this.updateSize);
     }
 
-    componentDidUpdate(prevProps) {
+    componentDidUpdate(prevProps: ViewerContainerProps) {
         const prevViewer = prevProps.viewer;
         const viewer = this.props.viewer;
 
         if (prevViewer !== viewer) {
-            prevViewer.domElement.remove();
+            prevViewer.domElement?.remove();
 
             const container = this._viewerContainer;
+            if (!container) return;
             const domElement = viewer.domElement;
-            container.appendChild(domElement);
+            if (domElement) {
+                container.appendChild(domElement);
+            }
 
             const contentRect = this.lastContentRect;
             if (contentRect) {
-                viewer.setSize(contentRect.width, contentRect.height);
+                viewer.setSize?.(contentRect.width, contentRect.height);
 
                 if (viewer.isOptimizedViewer) {
-                    viewer.optimizer.restart();
+                    viewer.optimizer?.restart();
                 }
             }
         }

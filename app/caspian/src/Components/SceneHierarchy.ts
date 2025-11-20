@@ -1,25 +1,64 @@
-class DefaultObjectInfo {
+import { Object3D, Scene } from 'three';
+import type { URDFRobot } from 'urdf-loader';
+
+interface HierarchyInfo {
+    key: string;
+    name: string;
+    depth: number;
+    expanded: boolean;
+    isLeaf: boolean;
+    object: Object3D;
+    [INFO_CLASS]: InfoClass | null;
+}
+
+interface InfoClass {
+    priority: number;
+    canHandle(obj: Object3D): boolean;
+    update(obj: Object3D, info: HierarchyInfo): void;
+    getDetails(obj: Object3D, details: DetailInfo[]): void;
+}
+
+interface DetailInfo {
+    name?: string;
+    label?: string;
+    value?: number;
+    readOnly?: boolean;
+}
+
+// URDFRobot already has joints property with proper types from urdf-loader
+
+class DefaultObjectInfo implements InfoClass {
+    priority: number;
+
     constructor() {
         this.priority = 0;
     }
 
-    canHandle(obj) {
+    canHandle(obj: Object3D): boolean {
         return true;
     }
 
-    update(obj, info) {
+    update(obj: Object3D, info: HierarchyInfo): void {
         info.name = obj.name || obj.type;
         info.isLeaf = obj.children.length === 0;
     }
 
-    getDetails(obj, details) {
-        return null;
+    getDetails(obj: Object3D, details: DetailInfo[]): void {
+        return;
     }
 }
 
 const INFO_CLASS = Symbol('Info Class');
 export class SceneHierarchy {
-    constructor(scene) {
+    scene: Scene;
+    cachedInfo: WeakMap<Object3D, HierarchyInfo>;
+    displayList: HierarchyInfo[];
+    infoClasses: InfoClass[];
+    cachedDetails: DetailInfo[] | null;
+    lastDetailObj: Object3D | null;
+    details: DetailInfo[];
+
+    constructor(scene: Scene) {
         this.scene = scene;
         this.cachedInfo = new WeakMap();
         this.displayList = [];
@@ -27,23 +66,25 @@ export class SceneHierarchy {
 
         this.cachedDetails = null;
         this.lastDetailObj = null;
+        this.details = [];
 
         this.setExpanded(scene, true);
 
         // TODO: this is temporary -- move it out when the hierarchy implementation is complete
         this.registerInfoClass({
             priority: 1,
-            canHandle(obj) {
-                return obj.isURDFRobot;
+            canHandle(obj: Object3D): boolean {
+                return (obj as any).isURDFRobot;
             },
-            update(obj, info) {
+            update(obj: Object3D, info: HierarchyInfo): void {
                 info.name = obj.name;
                 info.isLeaf = true;
             },
-            getDetails(obj, target) {
+            getDetails(obj: Object3D, target: DetailInfo[]): void {
+                const robot = obj as URDFRobot;
                 let count = 0;
-                for (const key in obj.joints) {
-                    const joint = obj.joints[key];
+                for (const key in robot.joints) {
+                    const joint = robot.joints[key];
 
                     if (joint.jointType !== 'continuous' && joint.jointType !== 'revolute') {
                         continue;
@@ -55,25 +96,25 @@ export class SceneHierarchy {
                     const details = target[count];
                     details.name = key;
                     details.label = key;
-                    details.value = joint.angle;
+                    details.value = Number(joint.angle);
                     details.readOnly = true;
 
                     count++;
                 }
 
-                window.detailsTarget = target;
+                (window as any).detailsTarget = target;
                 target.sort((a, b) => {
                     if (a.name === b.name) {
                         return 0;
                     } else {
-                        return a.name < b.name ? -1 : 1;
+                        return (a.name ?? '') < (b.name ?? '') ? -1 : 1;
                     }
                 });
             },
         });
     }
 
-    _initInfo(obj) {
+    _initInfo(obj: Object3D): HierarchyInfo {
         const cachedInfo = this.cachedInfo;
         let info = cachedInfo.get(obj);
         if (!info) {
@@ -91,7 +132,7 @@ export class SceneHierarchy {
         return info;
     }
 
-    setExpanded(obj, state) {
+    setExpanded(obj: Object3D, state: boolean): void {
         const info = this._initInfo(obj);
         info.expanded = state;
     }
@@ -103,7 +144,7 @@ export class SceneHierarchy {
         displayList.length = 0;
         traverse(this.scene);
 
-        function traverse(obj, depth = 0) {
+        function traverse(obj: Object3D, depth = 0) {
             if (!obj.visible) return;
             if ((obj.layers.mask & 1) === 0) return;
 
@@ -121,7 +162,9 @@ export class SceneHierarchy {
             }
 
             info.depth = depth;
-            desc.update(obj, info);
+            if (desc) {
+                desc.update(obj, info);
+            }
             displayList.push(info);
 
             if (!info.isLeaf && info.expanded) {
@@ -133,13 +176,13 @@ export class SceneHierarchy {
         }
     }
 
-    registerInfoClass(desc) {
+    registerInfoClass(desc: InfoClass): void {
         const infoClasses = this.infoClasses;
         infoClasses.push(desc);
         infoClasses.sort((a, b) => b.priority - a.priority);
     }
 
-    getDetails(obj) {
+    getDetails(obj: Object3D): DetailInfo[] {
         if (obj !== this.lastDetailObj) {
             this.details = [];
             this.lastDetailObj = obj;
@@ -148,12 +191,14 @@ export class SceneHierarchy {
         const details = this.details;
         const info = this._initInfo(obj);
         const infoClass = info[INFO_CLASS];
-        infoClass.getDetails(obj, details);
+        if (infoClass) {
+            infoClass.getDetails(obj, details);
+        }
 
         return details;
     }
 
-    getInfo(obj) {
+    getInfo(obj: Object3D): HierarchyInfo {
         const info = this._initInfo(obj);
         return info;
     }

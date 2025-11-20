@@ -77,8 +77,8 @@ export class SceneHierarchyComponent extends Component<any, any> {
 
         hierarchy.update();
 
-        let detailedInfo = null;
-        let detailedList = null;
+        let detailedInfo: any = null;
+        let detailedList: JSX.Element | null = null;
         if (selected) {
             const info = hierarchy.getInfo(selected);
             detailedInfo = hierarchy.getDetails(selected);

@@ -42,7 +42,7 @@ app.commandLine.appendSwitch(
 );
 app.commandLine.appendSwitch('--enable-precise-memory-info');
 
-let win = null;
+let win: typeof BrowserWindow.prototype | null = null;
 
 function createWindow() {
     // Create the browser window.
@@ -57,11 +57,11 @@ function createWindow() {
     });
 
     if (argv.console) {
-        win.webContents.openDevTools();
+        win?.webContents.openDevTools();
     }
 
     // and load the index.html of the app.
-    win.loadFile(path.resolve(__dirname, '../../dist/electron/index.html'));
+    win?.loadFile(path.resolve(__dirname, '../../dist/electron/index.html'));
     let menu = Menu.buildFromTemplate([
         {
             label: 'File',
@@ -69,6 +69,7 @@ function createWindow() {
                 {
                     label: 'Open Config File',
                     click() {
+                        if (!win) return;
                         const filePaths = dialog.showOpenDialogSync(
                             win,
                             {
@@ -85,6 +86,7 @@ function createWindow() {
                 {
                     label: 'Open ARKSML/RKSML Files',
                     click() {
+                        if (!win) return;
                         const filePaths = dialog.showOpenDialogSync(
                             win,
                             {
@@ -128,6 +130,7 @@ function createWindow() {
                 {
                     label: 'Open Console',
                     click() {
+                        if (!win) return;
                         // Open the DevTools.
                         win.webContents.openDevTools();
                     },
@@ -152,6 +155,7 @@ function createWindow() {
     Menu.setApplicationMenu(menu);
 
     ipcMain.on('handleDropZoneClicked', (event, args) => {
+        if (!win) return;
         const filePaths = dialog.showOpenDialogSync(
             win,
             {
@@ -182,6 +186,7 @@ function createWindow() {
     });
     
     ipcMain.on('handleSpiceClick', (event, args) => {
+        if (!win) return;
         const filePaths = dialog.showOpenDialogSync(
             win,
             {

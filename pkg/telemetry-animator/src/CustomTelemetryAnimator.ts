@@ -67,7 +67,7 @@ class CustomTelemetryAnimator<T extends StateBase> extends NestedTelemetryAnimat
                         nextState[name],
                         ratio,
                         target[name],
-                        func,
+                        func as any,
                     );
                 }
             }

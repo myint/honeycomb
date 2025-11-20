@@ -38,8 +38,8 @@ export function EventMarker(props) {
     const popper = active ? (
         <Popper
             open={true}
-            position="top"
-            anchorEl={() => document.getElementById(refId)}
+            placement="top"
+            anchorEl={() => document.getElementById(refId) as HTMLElement}
             container={popperContainer}
             modifiers={{
                 offset: { offset: '0,10' },
@@ -96,7 +96,11 @@ export function EventMarker(props) {
 }
 
 // create a store object for sharing state
-const storeEventMarkerStatus = {
+const storeEventMarkerStatus: {
+    state: number | null;
+    setState: (value: number | null) => void;
+    setters: Array<React.Dispatch<React.SetStateAction<number | null>>>;
+} = {
     state: null,
     setState(value) {
         this.state = value;
@@ -110,8 +114,8 @@ const storeEventMarkerStatus = {
 storeEventMarkerStatus.setState = storeEventMarkerStatus.setState.bind(storeEventMarkerStatus);
 
 // this is the custom hook we'll call on components.
-export function useEventMarkerStore() {
-    const [stateEventMarkerStatus, set] = useState(storeEventMarkerStatus.state);
+export function useEventMarkerStore(): [number | null, (value: number | null) => void, () => void] {
+    const [stateEventMarkerStatus, set] = useState<number | null>(storeEventMarkerStatus.state);
     if (!storeEventMarkerStatus.setters.includes(set)) {
         storeEventMarkerStatus.setters.push(set);
     }

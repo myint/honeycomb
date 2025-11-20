@@ -1,24 +1,30 @@
 import React, { Component } from 'react';
 
-const EMPTY_ARRAY = [];
-class EventWatcher extends Component<any, any> {
-    _triggerCallback: (e) => void;
+interface EventWatcherProps {
+    target?: EventTarget | null;
+    events?: string[];
+    onEventFired: (e: Event) => void;
+}
 
-    constructor(props) {
+const EMPTY_ARRAY: string[] = [];
+class EventWatcher extends Component<EventWatcherProps, {}> {
+    _triggerCallback: (e: Event) => void;
+
+    constructor(props: EventWatcherProps) {
         super(props);
 
         this._triggerCallback = e => this.props.onEventFired(e);
     }
 
-    addViewerEvents(target, events) {
+    addViewerEvents(target: EventTarget, events: string[]) {
         events.forEach(e => target.addEventListener(e, this._triggerCallback));
     }
 
-    removeViewerEvents(target, events) {
-        events.forEach(e => target.addEventListener(e, this._triggerCallback));
+    removeViewerEvents(target: EventTarget, events: string[]) {
+        events.forEach(e => target.removeEventListener(e, this._triggerCallback));
     }
 
-    updateEventRegistration(prevProps = null) {
+    updateEventRegistration(prevProps: EventWatcherProps | null = null) {
         const nextProps = this.props;
         const nextTarget = nextProps.target;
         const prevTarget = prevProps && prevProps.target;
@@ -50,7 +56,7 @@ class EventWatcher extends Component<any, any> {
         this.updateEventRegistration();
     }
 
-    componentDidUpdate(prevProps) {
+    componentDidUpdate(prevProps: EventWatcherProps) {
         this.updateEventRegistration(prevProps);
     }
 }

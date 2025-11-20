@@ -1,14 +1,18 @@
 import React, { Component } from 'react';
 import { CircularProgress, Typography } from '@material-ui/core';
 
-export class ImageViewer extends Component {
+interface ImageViewerProps {
+    animator?: {state?: {annotations?: Array<{cacheImgURL?: string; name?: string}>}};
+}
+
+export class ImageViewer extends Component<ImageViewerProps> {
 
     render() {
         const { props } = this;
         const { animator } = props;
 
         if (animator) {
-            const imgAnnotations = animator.state.annotations;
+            const imgAnnotations = animator.state?.annotations;
             if (imgAnnotations) {
                 return (
                     <div>

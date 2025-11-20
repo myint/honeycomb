@@ -19,4 +19,10 @@ const costIndexToColor = [
     0x00ff00,
 ];
 
-export { costIndexToColor };
+const costStringToIndex: Record<string, number> = {
+    'NO_ISSUES': 0,
+    'WARNING': 1,
+    'ERROR': 2,
+};
+
+export { costIndexToColor, costStringToIndex };

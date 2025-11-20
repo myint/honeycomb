@@ -1,15 +1,25 @@
 import { TelemetryAnimator, LookAheadAnimatorMixin } from '@gov.nasa.jpl.honeycomb/telemetry-animator';
 import { JobRunner } from '@gov.nasa.jpl.honeycomb/scheduling-utilities';
 
-export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnimator<any>) {
+interface AnnotationFile {
+    file: string;
+    type: string;
+    [key: string]: unknown;
+}
+
+interface AnimatorState {
+    annotations?: AnnotationFile[];
+}
+
+export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnimator<AnimatorState>) {
     isEnavLookAheadAnimator = true;
 
     directory: string;
-    _preloadedFiles: any;
+    _preloadedFiles: Record<string, any>;
     _jobRunner: JobRunner;
-    fetchOptions: any;
-    costmapTimes: any;
-    heightmapTimes: any;
+    fetchOptions: RequestInit;
+    costmapTimes: number[];
+    heightmapTimes: number[];
 
     constructor(frames, path) {
         super(frames);
@@ -41,21 +51,22 @@ export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnima
         let lastCostmapFile = '';
         let lastHeightmapFile = '';
         for (let i = 0; i < this.frames.length; i++) {
-            if (this.frames[i].state?.annotations?.length) {
-                for (let j = 0; j < this.frames[i].state.annotations.length; j++) {
+            const annotations = this.frames[i].state?.annotations;
+            if (annotations?.length) {
+                for (let j = 0; j < annotations.length; j++) {
 
-                    if (this.frames[i].state.annotations[j].type === 'EnavCostmap' &&
-                        this.frames[i].state.annotations[j].file !== lastCostmapFile
+                    if (annotations[j].type === 'EnavCostmap' &&
+                        annotations[j].file !== lastCostmapFile
                     ) {
                         costmapTimes.push(this.frames[i].time);
-                        lastCostmapFile = this.frames[i].state.annotations[j].file;
+                        lastCostmapFile = annotations[j].file;
                     }
 
-                    if (this.frames[i].state.annotations[j].type === 'EnavHeightmap' &&
-                        this.frames[i].state.annotations[j].file !== lastHeightmapFile
+                    if (annotations[j].type === 'EnavHeightmap' &&
+                        annotations[j].file !== lastHeightmapFile
                     ) {
                         heightmapTimes.push(this.frames[i].time);
-                        lastHeightmapFile = this.frames[i].state.annotations[j].file;
+                        lastHeightmapFile = annotations[j].file;
                     }
                 }
             }
@@ -63,10 +74,10 @@ export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnima
     }
 
     /* Overrides */
-    preloadData(state: { annotations: any; }) {
+    preloadData(state: AnimatorState): Promise<void>[] | null {
         if (state.annotations) {
             const allAnnotations = state.annotations;
-            const promises = [];
+            const promises: Promise<void>[] = [];
             for (let i = 0, l = allAnnotations.length; i < l; i++) {
                 switch (allAnnotations[i].type) {
                     case 'EnavCostmap': {
@@ -91,6 +102,7 @@ export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnima
                 return null;
             }
         }
+        return null;
     }
 
     processState(state) {
@@ -247,6 +259,7 @@ export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnima
     _processCostmap(annotation) {
         if (this._preloadedFiles[annotation.file] && this._preloadedFiles[annotation.file].buffer) {
             const buffer = this._preloadedFiles[annotation.file].buffer;
+            if (!buffer) return;
             const totalNumCells = Math.pow(annotation.enavDpGrid.numCells, 2);
             const cellTypeByteOffset = 0;
             const cellTiltByteOffset = totalNumCells * Uint32Array.BYTES_PER_ELEMENT;
@@ -316,7 +329,7 @@ export class EnavLookAheadAnimator extends LookAheadAnimatorMixin(TelemetryAnima
             this._preloadedFiles[annotation.file].references--;
 
             if (this._preloadedFiles[annotation.file].references === 0) {
-                this._preloadedFiles[annotation.file].promise.cancel();
+                this._preloadedFiles[annotation.file].promise?.cancel?.();
                 return true;
             } else if (this._preloadedFiles[annotation.file].references < 0) {
                 throw new Error('References somehow became less than 0');
