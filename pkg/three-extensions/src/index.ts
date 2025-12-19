@@ -7,6 +7,7 @@ export { MaskableEventListener } from './utilities/MaskableEventListener';
 export { ObjectPool } from './utilities/ObjectPool';
 export { ExtMathUtils } from './utilities/ExtMathUtils';
 export { FlyOrbitControls } from './controls/FlyOrbitControls';
+export { SpaceMouseControls } from './controls/SpaceMouseControls';
 export { MaterialReducer } from './utilities/MaterialReducer';
 export { GPUStatsPanel } from './debug/GPUStatsPanel';
 export { GPUTimeSampler } from './debug/GPUTimeSampler';
